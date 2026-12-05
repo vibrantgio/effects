@@ -122,6 +122,10 @@ func LerpPlatformColors(from, to tokens.PlatformColors, t float64) tokens.Platfo
 		PaneShadow:                            LerpDropShadow(from.PaneShadow, to.PaneShadow, t),
 		HelpTagEdge:                           LerpEdge(from.HelpTagEdge, to.HelpTagEdge, t),
 		HelpTagShadow:                         LerpShadowCurve(from.HelpTagShadow, to.HelpTagShadow, t),
+		SliderKnob:                            tween.LerpNRGBA(from.SliderKnob, to.SliderKnob, t),
+		SliderKnobTickMark:                    tween.LerpNRGBA(from.SliderKnobTickMark, to.SliderKnobTickMark, t),
+		SliderKnobShadow:                      LerpDropShadow(from.SliderKnobShadow, to.SliderKnobShadow, t),
+		SliderFilledPartDisabled:              tween.LerpNRGBA(from.SliderFilledPartDisabled, to.SliderFilledPartDisabled, t),
 	}
 }
 
