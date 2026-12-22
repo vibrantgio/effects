@@ -17,13 +17,9 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// ---- fixture geometry & colours ----
-
 const (
 	frameW, frameH = 320, 80
 
-	// invDt matches the spring-package recommended frame-loop
-	// convention for a 60 Hz host.
 	invDt = 60.0
 )
 
@@ -33,25 +29,19 @@ var (
 	buttonSize = image.Pt(frameW, frameH)
 )
 
-// ---- button rendering ----
-
-// shaper is the canonical Roboto shaper, built once for the process and
-// cached behind tokens.DefaultTypography, which every copy of that value
-// shares; shaper construction dominates the per-test wall time otherwise.
+// The shaper is cached behind tokens.DefaultTypography for the process:
+// shaper construction dominates the per-test wall time otherwise.
 var shaper = tokens.DefaultTypography.DeterministicShaper()
 
-// renderBtn returns a layout.Widget for a button rendered with the
-// given colour tokens and visual state. Sharp-cornered and carrying no
-// title, so the motion-applied output stays bit-stable across
-// GPU contexts.
+// The button is sharp-cornered and carries no title, so the motion-applied
+// output stays bit-stable across GPU contexts.
 func renderBtn(colors tokens.PlatformColors, s button.RenderState) layout.Widget {
 	sharp := tokens.RadiusScale{}
 	return button.Render(shaper, "", colors, tokens.Spacing, sharp, tokens.DefaultTypography.SystemFont, tokens.Comfortable, s)
 }
 
-// scene composes a light backdrop and a motion-transformed button on
-// top. The light backdrop gives the dimming opacity and the scaled
-// edges unambiguous contrast for golden diffing.
+// The light backdrop gives the dimming opacity and the scaled edges
+// unambiguous contrast for golden diffing.
 func scene(state motion.State, colors tokens.PlatformColors, btnState button.RenderState) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -60,10 +50,8 @@ func scene(state motion.State, colors tokens.PlatformColors, btnState button.Ren
 	}
 }
 
-// swapScene composes a light backdrop, the outgoing button at out
-// state, then the incoming button at in state. Both buttons render at
-// the same position so straight-alpha composition produces the
-// crossfade.
+// Both buttons render at the same position so straight-alpha composition
+// produces the crossfade.
 func swapScene(out motion.State, outColors tokens.PlatformColors, in motion.State, inColors tokens.PlatformColors) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -73,16 +61,11 @@ func swapScene(out motion.State, outColors tokens.PlatformColors, in motion.Stat
 	}
 }
 
-// bgOnly is the no-button baseline: just the backdrop. Used as the
-// expected pixels when motion state == Hidden (opacity 0).
 func bgOnly(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-// ---- frame schedules ----
-
-// runEnter ticks an Enter primitive ticks times and returns its state.
 func runEnter(opts motion.Options, ticks int) motion.State {
 	e := motion.NewEnter(opts)
 	for range ticks {
@@ -99,8 +82,6 @@ func runExit(opts motion.Options, ticks int) motion.State {
 	return e.State()
 }
 
-// runTransition ticks a Transition ticks times and returns the (out, in)
-// state pair.
 func runTransition(opts motion.Options, ticks int) (motion.State, motion.State) {
 	tr := motion.NewTransition(opts)
 	for range ticks {
@@ -109,12 +90,6 @@ func runTransition(opts motion.Options, ticks int) (motion.State, motion.State) 
 	return tr.Out(), tr.In()
 }
 
-// ---- golden tests ----
-
-// TestEnterGoldens captures three milestones of the Enter animation:
-// start (frame 0, fully Hidden), mid (half-way through the opacity
-// tween), and end (well after the tween completes and the spring
-// settles).
 func TestEnterGoldens(t *testing.T) {
 	opts := motion.Options{}
 	cases := []struct {
@@ -133,9 +108,6 @@ func TestEnterGoldens(t *testing.T) {
 	}
 }
 
-// TestExitGoldens captures three milestones of the Exit animation:
-// start (frame 0, fully Visible), mid, and end (after the opacity tween
-// completes and the spring settles back to FromScale).
 func TestExitGoldens(t *testing.T) {
 	opts := motion.Options{}
 	cases := []struct {
@@ -154,11 +126,8 @@ func TestExitGoldens(t *testing.T) {
 	}
 }
 
-// TestSwapGoldens captures three milestones of a Transition (swap)
-// from a light-theme button to a dark-theme one. The colour change
-// makes the crossfade unambiguous in the goldens: the outgoing
-// (light) button fades out while the incoming (dark) one fades in,
-// and the mid-frame shows both contributing.
+// The swap goes from a light-theme button to a dark-theme one: the colour
+// change makes the crossfade unambiguous in the goldens.
 func TestSwapGoldens(t *testing.T) {
 	opts := motion.Options{}
 	cases := []struct {
@@ -180,13 +149,8 @@ func TestSwapGoldens(t *testing.T) {
 	}
 }
 
-// ---- cross-frame structural assertions ----
-
-// TestEnterStartIsBackground asserts the enter animation at frame 0 is
-// indistinguishable from the no-button background: opacity 0 means the
-// button cannot bleed through. Catches a regression where Apply's
-// opacity layer leaks paint past Opacity=0 (e.g., if a future
-// short-circuit replaces the layer push).
+// The test catches a regression where Apply's opacity layer leaks paint
+// past Opacity=0, for example if a short-circuit replaces the layer push.
 func TestEnterStartIsBackground(t *testing.T) {
 	bg := golden.Capture(t, frameSize, bgOnly)
 	startFrame := golden.Capture(t, frameSize, scene(motion.Hidden, tokens.PlatformLight, button.RenderState{}))
@@ -195,8 +159,6 @@ func TestEnterStartIsBackground(t *testing.T) {
 	}
 }
 
-// TestExitEndIsBackground asserts the exit animation, well after its
-// opacity tween completes, has faded the button to invisibility.
 func TestExitEndIsBackground(t *testing.T) {
 	bg := golden.Capture(t, frameSize, bgOnly)
 	end := runExit(motion.Options{}, 2*motion.DefaultFrames)
@@ -206,11 +168,8 @@ func TestExitEndIsBackground(t *testing.T) {
 	}
 }
 
-// TestEnterEndDistinctFromStart asserts the enter animation moves the
-// pixels: the end frame must visibly differ from the start frame.
-// Guards against a regression where the opacity tween silently
-// degenerates (e.g., Frames=0 falls through and the tween returns
-// From forever).
+// The test catches a regression where the opacity tween degenerates, for
+// example when Frames=0 falls through and the tween returns From forever.
 func TestEnterEndDistinctFromStart(t *testing.T) {
 	startState := runEnter(motion.Options{}, 0)
 	endState := runEnter(motion.Options{}, 2*motion.DefaultFrames)
@@ -221,8 +180,6 @@ func TestEnterEndDistinctFromStart(t *testing.T) {
 	}
 }
 
-// TestExitEndDistinctFromStart mirrors TestEnterEndDistinctFromStart
-// for the Exit primitive.
 func TestExitEndDistinctFromStart(t *testing.T) {
 	startImg := golden.Capture(t, frameSize, scene(runExit(motion.Options{}, 0), tokens.PlatformLight, button.RenderState{}))
 	endImg := golden.Capture(t, frameSize, scene(runExit(motion.Options{}, 2*motion.DefaultFrames), tokens.PlatformLight, button.RenderState{}))
@@ -231,10 +188,6 @@ func TestExitEndDistinctFromStart(t *testing.T) {
 	}
 }
 
-// TestSwapMidShowsBoth asserts the mid-swap frame differs from both
-// the swap-start frame (only outgoing) and the swap-end frame (only
-// incoming). Catches a regression where Transition silently runs only
-// one half (e.g., Tick forgets to advance one side).
 func TestSwapMidShowsBoth(t *testing.T) {
 	startOut, startIn := runTransition(motion.Options{}, 0)
 	midOut, midIn := runTransition(motion.Options{}, motion.DefaultFrames/2)
@@ -252,12 +205,6 @@ func TestSwapMidShowsBoth(t *testing.T) {
 	}
 }
 
-// ---- determinism ----
-
-// TestEnterDeterminism asserts two independently-constructed Enter
-// primitives advanced through the same tick schedule produce
-// bit-identical State sequences. Catches accidental nondeterminism in
-// the underlying spring or tween (e.g., a global RNG creeping in).
 func TestEnterDeterminism(t *testing.T) {
 	a := motion.NewEnter(motion.Options{})
 	b := motion.NewEnter(motion.Options{})
@@ -270,11 +217,9 @@ func TestEnterDeterminism(t *testing.T) {
 	}
 }
 
-// TestEnterEndIsSettled asserts the Enter primitive reports Settled
-// once both its opacity tween and scale spring have reached their
-// targets. The tolerance is generous (0.01) because [DefaultSpring]
-// is critically damped — it asymptotes rather than ringing in, so the
-// final approach is exponential.
+// The tolerance is generous (0.01) because [DefaultSpring] is critically
+// damped: it asymptotes rather than ringing in, so the final approach is
+// exponential.
 func TestEnterEndIsSettled(t *testing.T) {
 	e := motion.NewEnter(motion.Options{})
 	for range 4 * motion.DefaultFrames { // 4× margin
@@ -285,7 +230,6 @@ func TestEnterEndIsSettled(t *testing.T) {
 	}
 }
 
-// TestExitEndIsSettled mirrors TestEnterEndIsSettled for Exit.
 func TestExitEndIsSettled(t *testing.T) {
 	e := motion.NewExit(motion.Options{})
 	for range 4 * motion.DefaultFrames {
@@ -296,10 +240,6 @@ func TestExitEndIsSettled(t *testing.T) {
 	}
 }
 
-// TestApplyDimensionsStableAcrossOpacity asserts the dimensions
-// returned by Apply do not depend on the opacity value — even at
-// Opacity=0, the underlying layout.Widget is still laid out so the parent
-// layout does not jitter mid-animation.
 func TestApplyDimensionsStableAcrossOpacity(t *testing.T) {
 	w := renderBtn(tokens.PlatformLight, button.RenderState{})
 

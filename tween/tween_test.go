@@ -9,14 +9,9 @@ import (
 	"github.com/vibrantgio/effects/tween"
 )
 
-// settlingFrameFloat returns the smallest frame index at which the tween's
-// value is within tolerance of the target. The simulation runs
-// deterministically, so the frame at which the value enters the target
-// tolerance band is the measured settling time.
-//
-// max bounds the search; if the tween hasn't settled by frame max, we
-// return max+1 so the assertion fails with a clear "did not settle" signal
-// rather than looping forever.
+// max bounds the search: if the tween has not settled by frame max, the
+// result is max+1, so the assertion fails with a clear "did not settle"
+// signal rather than looping forever.
 func settlingFrameFloat(tw tween.Tween[float64], tolerance float64, max int) int {
 	for n := 0; n <= max; n++ {
 		if math.Abs(tw.At(n)-tw.To) <= tolerance {
@@ -35,11 +30,8 @@ func settlingFrameNRGBA(tw tween.Tween[color.NRGBA], max int) int {
 	return max + 1
 }
 
-// TestSettlingFrameFloat asserts that a linear float64 tween settles
-// exactly at frame Frames — not earlier (which would mean an easing curve
-// finished early or t-clamping fired prematurely), not later (an off-by-one
-// in the lerp boundary). The tolerance is 1e-9: tight enough that only the
-// exact-To boundary frame qualifies as "settled".
+// The tolerance is 1e-9: tight enough that only the exact-To boundary frame
+// qualifies as "settled".
 func TestSettlingFrameFloat(t *testing.T) {
 	for _, frames := range []int{1, 10, 30, 60, 120} {
 		tw := tween.Tween[float64]{From: 0, To: 1, Frames: frames, Lerp: tween.LerpFloat64}
@@ -50,9 +42,7 @@ func TestSettlingFrameFloat(t *testing.T) {
 	}
 }
 
-// TestSettlingFrameNRGBA asserts a colour tween settles exactly at frame
-// Frames, byte-exact. Colour values are integers, so the natural tolerance
-// is zero: any partial channel mismatch counts as not-yet-settled.
+// Colour values are integers, so the natural tolerance is zero.
 func TestSettlingFrameNRGBA(t *testing.T) {
 	from := color.NRGBA{R: 0, G: 0, B: 0, A: 255}
 	to := color.NRGBA{R: 255, G: 255, B: 255, A: 255}
@@ -65,10 +55,6 @@ func TestSettlingFrameNRGBA(t *testing.T) {
 	}
 }
 
-// TestSettledStaysSettledFloat asserts that once a tween reaches the
-// target frame, all subsequent frames remain at the target. Catches a
-// regression where post-settle frames drift due to a missing high-end
-// clamp.
 func TestSettledStaysSettledFloat(t *testing.T) {
 	tw := tween.Tween[float64]{From: 0, To: 1, Frames: 30, Lerp: tween.LerpFloat64}
 	for n := 30; n <= 60; n++ {
@@ -78,10 +64,6 @@ func TestSettledStaysSettledFloat(t *testing.T) {
 	}
 }
 
-// TestMonotonicityFloat asserts |At(n+1) - To| <= |At(n) - To| across
-// the tween's frames. A linear tween must approach the target
-// monotonically; a non-monotonic interpolation would indicate overshoot
-// (spring-like behaviour creeping into a tween) or a sign-flip bug.
 func TestMonotonicityFloat(t *testing.T) {
 	tw := tween.Tween[float64]{From: 0, To: 100, Frames: 60, Lerp: tween.LerpFloat64}
 	for n := 0; n < 65; n++ {
@@ -93,9 +75,6 @@ func TestMonotonicityFloat(t *testing.T) {
 	}
 }
 
-// TestMonotonicityNRGBA asserts each channel approaches the target
-// monotonically. Per-channel byte rounding could in principle introduce
-// jitter; this guards against any such regression.
 func TestMonotonicityNRGBA(t *testing.T) {
 	from := color.NRGBA{R: 10, G: 20, B: 30, A: 255}
 	to := color.NRGBA{R: 200, G: 100, B: 250, A: 255}
@@ -157,9 +136,6 @@ func TestTweenAtMidpoint(t *testing.T) {
 	}
 }
 
-// TestTweenZeroFramesIsImmediate guards the divide-by-zero boundary:
-// callers should not normally construct a zero-frame tween, but the
-// degenerate case must not panic.
 func TestTweenZeroFramesIsImmediate(t *testing.T) {
 	tw := tween.Tween[int]{From: 100, To: 200, Frames: 0, Lerp: lerpInt}
 	if got := tw.At(5); got != 100 {
@@ -167,10 +143,6 @@ func TestTweenZeroFramesIsImmediate(t *testing.T) {
 	}
 }
 
-// TestTweenNilLerpEndpointsSurvive pins the endpoint contract: At never
-// touches Lerp for n <= 0 or n >= Frames, so a Lerp-less tween returns
-// the exact endpoints there — which is why endpoint-only tests cannot
-// detect a missing Lerp.
 func TestTweenNilLerpEndpointsSurvive(t *testing.T) {
 	tw := tween.Tween[int]{From: 100, To: 200, Frames: 10}
 	for _, tc := range []struct {
@@ -185,9 +157,6 @@ func TestTweenNilLerpEndpointsSurvive(t *testing.T) {
 	}
 }
 
-// TestTweenNilLerpInteriorPanics asserts the contract for a missing
-// Lerp: the first interior frame panics with a message naming the field,
-// instead of an anonymous nil function call.
 func TestTweenNilLerpInteriorPanics(t *testing.T) {
 	for _, n := range []int{1, 5, 9} {
 		func() {

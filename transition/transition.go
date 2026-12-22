@@ -1,29 +1,3 @@
-// Package transition interpolates a whole set of the platform's colours, so a
-// light-to-dark flip can cross-fade instead of snapping.
-//
-// It is one bridge and nothing else. [github.com/vibrantgio/effects/tween]
-// owns the generic Tween[T] machinery and the per-channel LerpNRGBA
-// primitive; this package supplies the two pieces that teach it the
-// theme's colour contract — [LerpPlatformColors], which lerps every field of
-// a [tokens.PlatformColors] at a parameter in [0,1], and [PlatformColorsTween],
-// which packages that as a Tween you sample with At.
-//
-// Three things constrain what it can do. The unit is frames, not time:
-// PlatformColorsTween(a, b, 30) is settled at At(30) whether those thirty
-// frames took half a second or five, so a duration-based fade needs the
-// caller to convert. Interpolation is a straight per-channel average of
-// 8-bit sRGB values, coverage included, with no perceptual or gamma
-// correction, so a sweep between two saturated names can pass through a
-// duller midpoint than either endpoint — acceptable for the near-neutral
-// planes and labels, more visible on the accent. And the tween only produces
-// values: nothing here drives it. Emitting the intermediate set as a theme,
-// frame by frame, is the caller's job.
-//
-// The platform's coverages are interpolated as coverages and NOT flattened
-// onto anything: a set is what a consumer reads names out of, and where each
-// name lands is that consumer's business, so a half-way Label is black at
-// half-way to the other appearance's coverage and a consumer flattens it as
-// it always does.
 package transition
 
 import (
@@ -31,13 +5,12 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// LerpPlatformColors interpolates every field of two [tokens.PlatformColors]
-// using [tween.LerpNRGBA], so the result at t=0 and t=1 equals the endpoints
-// exactly.
+// Every field is named here rather than walked by reflection, and the
+// package test walks the struct to prove none was missed. The platform's
+// coverages are interpolated as coverages and not flattened onto anything:
+// a consumer flattens a half-way name as it always does.
 //
-// Every field is named here rather than walked by reflection, and the package
-// test walks the struct to prove none was missed: a name added to the set and
-// forgotten here would cross-fade the window around one element that snaps.
+// The result at t=0 and t=1 equals the endpoints exactly.
 func LerpPlatformColors(from, to tokens.PlatformColors, t float64) tokens.PlatformColors {
 	return tokens.PlatformColors{
 		WindowBackground:                      tween.LerpNRGBA(from.WindowBackground, to.WindowBackground, t),
@@ -129,10 +102,6 @@ func LerpPlatformColors(from, to tokens.PlatformColors, t float64) tokens.Platfo
 	}
 }
 
-// LerpEdge interpolates a measured edge as [LerpDropShadow] interpolates a
-// shadow: each coverage with [tween.LerpNRGBA], the side, the corner pixel
-// and each pixel of the rim alike.
-//
 // The result at t=0 and t=1 equals the endpoints exactly.
 func LerpEdge(from, to tokens.Edge, t float64) tokens.Edge {
 	e := tokens.Edge{
@@ -145,10 +114,6 @@ func LerpEdge(from, to tokens.Edge, t float64) tokens.Edge {
 	return e
 }
 
-// LerpShadowCurve interpolates a shadow read pixel by pixel as
-// [LerpDropShadow] interpolates a ramp: the coverage at each distance with
-// [tween.LerpNRGBA] and the offset with [tween.LerpFloat64].
-//
 // The result at t=0 and t=1 equals the endpoints exactly.
 func LerpShadowCurve(from, to tokens.ShadowCurve, t float64) tokens.ShadowCurve {
 	var s tokens.ShadowCurve
@@ -159,13 +124,9 @@ func LerpShadowCurve(from, to tokens.ShadowCurve, t float64) tokens.ShadowCurve 
 	return s
 }
 
-// LerpDropShadow interpolates a measured shadow: its coverage with
-// [tween.LerpNRGBA] and its geometry with [tween.LerpFloat64], so a window
-// crossing from one appearance to the other carries the reach and the offset
-// over beside the coverage they were fitted with. The two appearances do not
-// always agree on the geometry — the bordered toolbar control's does
-// not — and a cross-fade that moved the coverage alone would spread the dark
-// reading over the light shape halfway across.
+// The two appearances do not always agree on the geometry (the bordered
+// toolbar control's does not), and a cross-fade that moved the coverage
+// alone would spread the dark reading over the light shape halfway across.
 //
 // The result at t=0 and t=1 equals the endpoints exactly.
 func LerpDropShadow(from, to tokens.DropShadow, t float64) tokens.DropShadow {
@@ -176,8 +137,8 @@ func LerpDropShadow(from, to tokens.DropShadow, t float64) tokens.DropShadow {
 	}
 }
 
-// PlatformColorsTween constructs a [tween.Tween] interpolating from a to b
-// over frames frames, using [LerpPlatformColors].
+// The unit of frames is frames, not time: a duration-based fade needs the
+// caller to convert.
 func PlatformColorsTween(a, b tokens.PlatformColors, frames int) tween.Tween[tokens.PlatformColors] {
 	return tween.Tween[tokens.PlatformColors]{
 		From:   a,

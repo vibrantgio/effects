@@ -19,15 +19,9 @@ func TestLerpPlatformColorsEndpoints(t *testing.T) {
 	}
 }
 
-// TestLerpPlatformColorsCoversEveryField proves LerpPlatformColors
-// interpolates literally every field of tokens.PlatformColors — every plane,
-// selection, label, control, system colour and measured material. It builds
-// two sets whose every field holds a distinct non-zero colour via reflection,
-// then requires the lerp at t=0 and t=1 to reproduce each endpoint exactly: a
-// field LerpPlatformColors misses stays at its zero value and is reported by
-// name. Because the walk enumerates the struct via reflection, adding a name
-// to the set without teaching this package about it fails here rather than
-// silently snapping one element while the rest of the window cross-fades.
+// The walk enumerates the struct via reflection, so a name added to the set
+// without teaching LerpPlatformColors about it fails here: a missed field
+// stays at its zero value and is reported by name.
 func TestLerpPlatformColorsCoversEveryField(t *testing.T) {
 	var from, to tokens.PlatformColors
 	n := uint32(1)
@@ -46,11 +40,9 @@ func TestLerpPlatformColorsCoversEveryField(t *testing.T) {
 
 var nrgbaType = reflect.TypeOf(color.NRGBA{})
 
-// fillDistinct assigns a unique, fully opaque, non-zero NRGBA to every colour
-// leaf reachable from v and a unique non-zero length to every dp leaf,
-// recursing through nested structs and arrays. Any leaf that is neither
-// fails the test: a further kind of field in PlatformColors needs an explicit
-// decision here and in LerpPlatformColors.
+// Any leaf that is neither a colour nor a dp length fails the test: a
+// further kind of field in PlatformColors needs an explicit decision here
+// and in LerpPlatformColors.
 func fillDistinct(t *testing.T, v reflect.Value, n *uint32) {
 	t.Helper()
 	switch {
@@ -78,7 +70,6 @@ func fillDistinct(t *testing.T, v reflect.Value, n *uint32) {
 	}
 }
 
-// diffLeaves reports the paths of the leaves where got differs from want.
 func diffLeaves(got, want reflect.Value) []string {
 	var diffs []string
 	var walk func(path string, g, w reflect.Value)
@@ -103,8 +94,6 @@ func diffLeaves(got, want reflect.Value) []string {
 }
 
 func TestPlatformColorsTweenSettlesAtTarget(t *testing.T) {
-	// Settling to the target asserted at the value-equality level, not
-	// just pixel equality.
 	tw := transition.PlatformColorsTween(tokens.PlatformLight, tokens.PlatformDark, 30)
 	if got := tw.At(30); got != tokens.PlatformDark {
 		t.Errorf("Tween.At(Frames) did not settle to target: got %+v, want %+v", got, tokens.PlatformDark)

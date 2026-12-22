@@ -7,27 +7,15 @@ import (
 	"github.com/vibrantgio/effects/spring"
 )
 
-// criticalDamping returns 2·√(k·m), the damping coefficient at which
-// the spring settles fastest without overshooting. Used as the seed
-// for the headline settling test.
 func criticalDamping(k, m float64) float64 {
 	return 2 * math.Sqrt(k*m)
 }
 
-// TestSpringSettlesWithinToleranceUnderFixedSeed asserts the spring
-// settles within tolerance when driven from deterministic initial
-// conditions and parameters ("fixed seed" — there is no RNG; the seed
-// here is the parameter set and frame schedule).
-//
-// The seed: critically-damped spring, k=20, m=1, c=2·√20; start=0,
-// target=1; 200 ticks at invDt=60 (a 60 Hz frame loop with dt=1/60 s,
-// totalling ~3.33 s of simulated time). Critical damping puts the
-// settling time at ~2 s; 3.33 s leaves comfortable margin.
-//
-// Tolerance: 0.005 on |value − target| and 0.05 on |velocity|. These
-// are tight enough to fail if the integrator silently regresses to a
-// non-converging step, and loose enough that they don't depend on
-// the exact bit pattern of velocity-Verlet rounding.
+// Critical damping at k=20, m=1 puts the settling time at about 2 s; 200
+// ticks at invDt=60 simulate about 3.33 s, which leaves margin. The
+// tolerances are tight enough to fail on a non-converging integrator step,
+// and loose enough not to depend on the exact bit pattern of velocity-Verlet
+// rounding.
 func TestSpringSettlesWithinToleranceUnderFixedSeed(t *testing.T) {
 	const (
 		start  = 0.0
@@ -60,11 +48,6 @@ func TestSpringSettlesWithinToleranceUnderFixedSeed(t *testing.T) {
 	}
 }
 
-// TestSpringDeterminism asserts bit-identical trajectories from two
-// independently constructed springs that share parameters and tick
-// schedule. Catches accidental nondeterminism creeping into the
-// simulation (e.g., a map iteration in the integrator, a shared
-// global state).
 func TestSpringDeterminism(t *testing.T) {
 	opts := spring.Options{Stiffness: 20, Damping: criticalDamping(20, 1), Mass: 1}
 	a := spring.New(0, 1, opts)
@@ -81,10 +64,8 @@ func TestSpringDeterminism(t *testing.T) {
 	}
 }
 
-// TestSpringStaysSettled asserts that once the spring meets the
-// settle predicate, further ticks do not push it back out. Guards a
-// regression where, for instance, a numerical drift in the integrator
-// could re-energise a settled system.
+// The test guards a regression where numerical drift in the integrator
+// re-energises a settled system.
 func TestSpringStaysSettled(t *testing.T) {
 	sp := spring.New(0, 1, spring.Options{
 		Stiffness: 20, Damping: criticalDamping(20, 1), Mass: 1,
@@ -104,10 +85,6 @@ func TestSpringStaysSettled(t *testing.T) {
 	}
 }
 
-// TestSpringSetTargetMidFlight asserts that retargeting an in-flight
-// spring causes it to converge to the new target. The free particle's
-// position and velocity carry over (no reset), modelling a smooth
-// blend from the old trajectory into the new pull.
 func TestSpringSetTargetMidFlight(t *testing.T) {
 	sp := spring.New(0, 1, spring.Options{
 		Stiffness: 20, Damping: criticalDamping(20, 1), Mass: 1,
@@ -137,11 +114,9 @@ func TestSpringSetTargetMidFlight(t *testing.T) {
 	}
 }
 
-// TestUnderdampedOvershoots checks the wiring of the physics: a
-// lightly damped spring released from rest must overshoot its target
-// at least once. If this test fails, we are not running a real
-// damped-spring simulation (e.g., we accidentally clamped the value,
-// or used a tween instead of physics).
+// If this test fails, the package does not run a real damped-spring
+// simulation: for example, the value is clamped, or a tween replaces the
+// physics.
 func TestUnderdampedOvershoots(t *testing.T) {
 	sp := spring.New(0, 1, spring.Options{
 		Stiffness: 20,
@@ -160,8 +135,6 @@ func TestUnderdampedOvershoots(t *testing.T) {
 	}
 }
 
-// TestNewInitialState asserts the constructor stores the start
-// position with zero velocity, before any tick has run.
 func TestNewInitialState(t *testing.T) {
 	sp := spring.New(7, 42, spring.Options{Stiffness: 1, Damping: 1, Mass: 1})
 	if got := sp.Value(); got != 7 {
@@ -175,9 +148,7 @@ func TestNewInitialState(t *testing.T) {
 	}
 }
 
-// settleFrame ticks sp at invDt=60 and returns the first frame at
-// which Settled(tol) holds, or -1 if it never does within limit
-// frames.
+// The result is -1 if Settled(tol) does not hold within limit frames.
 func settleFrame(sp *spring.Spring, tol float64, limit int) int {
 	for f := 1; f <= limit; f++ {
 		sp.Tick(60)
@@ -188,12 +159,9 @@ func settleFrame(sp *spring.Spring, tol float64, limit int) int {
 	return -1
 }
 
-// TestZeroOptionsSettleFrame pins the zero Options as a usable default.
-// It resolves to tokens.Motion.SpringDefault's values — k=80, m=1,
-// critically damped — and a 0→1 spring reaches Settled(0.005) at frame
-// 68 with invDt=60 (~1.1 s at 60 Hz). The simulation is deterministic,
-// so the frame count is asserted exactly: a change here is a change to
-// the default feel and should be deliberate.
+// The zero Options reaches Settled(0.005) at frame 68 with invDt=60. The
+// simulation is deterministic, so the frame count is asserted exactly: a
+// change here is a change to the default feel and should be deliberate.
 func TestZeroOptionsSettleFrame(t *testing.T) {
 	sp := spring.New(0, 1, spring.Options{})
 	if got := settleFrame(sp, 0.005, 5000); got != 68 {
@@ -201,10 +169,6 @@ func TestZeroOptionsSettleFrame(t *testing.T) {
 	}
 }
 
-// TestStiffnessOnlyMatchesZeroOptions locks the derived-damping
-// contract: Options{Stiffness: 80} alone must behave identically to
-// the zero Options (both resolve to k=80, m=1, c=2·√80), and both must
-// match the fully explicit spelling bit for bit.
 func TestStiffnessOnlyMatchesZeroOptions(t *testing.T) {
 	zero := spring.New(0, 1, spring.Options{})
 	oneField := spring.New(0, 1, spring.Options{Stiffness: 80})
@@ -229,12 +193,8 @@ func TestStiffnessOnlyMatchesZeroOptions(t *testing.T) {
 	}
 }
 
-// TestDerivedDampingIsCritical asserts the derivation tracks a
-// non-default override: Options{Stiffness: 300} alone must come out
-// critically damped for k=300 — no overshoot, and a fast settle
-// (frame 39 measured for 0→1 at invDt=60; asserted as a bound so the
-// test pins "brisk and overshoot-free" rather than one k's exact
-// trajectory).
+// Frame 39 is measured for 0→1 at invDt=60. The test asserts a bound so it
+// pins "brisk and overshoot-free" rather than one k's exact trajectory.
 func TestDerivedDampingIsCritical(t *testing.T) {
 	sp := spring.New(0, 1, spring.Options{Stiffness: 300})
 	maxValue := math.Inf(-1)

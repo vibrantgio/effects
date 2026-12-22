@@ -8,9 +8,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestSpringPositionDependsOnFrameTime holds the time-stepping contract: the
-// spring's position after a frame depends on the frame's elapsed time, and
-// the same wall-clock time gives about the same position at any frame rate.
 func TestSpringPositionDependsOnFrameTime(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	after := func(frames int, every time.Duration) float64 {
@@ -45,9 +42,6 @@ func TestSpringPositionDependsOnFrameTime(t *testing.T) {
 	}
 }
 
-// TestFrameStepIsBounded holds the edges of frameStep: no previous frame and a
-// clock that runs backwards step zero time, and a stalled frame steps at most
-// maxFrameStep.
 func TestFrameStepIsBounded(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, c := range []struct {

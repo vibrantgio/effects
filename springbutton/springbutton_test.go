@@ -21,9 +21,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestSpringButtonObservableEmits is the construction smoke test: the
-// observable must emit a non-nil layout.Widget when subscribed against the
-// default theme. Catches wiring regressions in the rx pipeline.
 func TestSpringButtonObservableEmits(t *testing.T) {
 	w, err := springbutton.SpringButton(
 		rx.Of(theme.Default()),
@@ -38,10 +35,6 @@ func TestSpringButtonObservableEmits(t *testing.T) {
 	}
 }
 
-// TestSpringButtonRendersWithoutPanic exercises the full render path
-// once. A laid-out frame proves the gtx wiring (Clickable.Layout,
-// op.Affine, op.Record/Stop) composes correctly under realistic
-// constraints.
 func TestSpringButtonRendersWithoutPanic(t *testing.T) {
 	w, err := springbutton.SpringButton(
 		rx.Of(theme.Default()),
@@ -64,17 +57,11 @@ func TestSpringButtonRendersWithoutPanic(t *testing.T) {
 	}
 }
 
-// TestDefaultsProduceVisibleMotionWithin200ms is the calibration
-// guard: a typical button tap lasts ~150–200 ms. If the default spring
-// has not moved a visible fraction of the way toward [DefaultPressScale]
-// within 12 ticks at 60 Hz (200 ms), the button looks
-// indistinguishable from a static one, defeating the purpose of the
-// variant.
-//
-// Visible fraction: at least 30 % of the 1.0 → 0.92 span must be
-// covered in 200 ms. This is a calibration threshold, not a precision
-// claim — the spring's exact trajectory is governed by the physics
-// constants of the theme's default Motion.SpringSnappy preset.
+// A typical button tap lasts about 150–200 ms. If the default spring has
+// not moved a visible fraction of the way toward [DefaultPressScale] within
+// 12 ticks at 60 Hz (200 ms), the button looks indistinguishable from a
+// static one. The 30 % threshold is a calibration threshold, not a
+// precision claim.
 func TestDefaultsProduceVisibleMotionWithin200ms(t *testing.T) {
 	sp := spring.New(1.0, springbutton.DefaultPressScale, snappy())
 	for range 12 {
@@ -90,8 +77,6 @@ func TestDefaultsProduceVisibleMotionWithin200ms(t *testing.T) {
 	}
 }
 
-// snappy returns the physics of the theme's default
-// Motion.SpringSnappy preset, which the button uses.
 func snappy() spring.Options {
 	p := tokens.Motion.SpringSnappy
 	return spring.Options{
@@ -101,11 +86,8 @@ func snappy() spring.Options {
 	}
 }
 
-// TestSpringSettlesOnReleaseWithin500ms asserts the spring fully
-// recovers to 1.0 (no leftover scale offset) within 500 ms after the
-// target snaps from PressScale back to 1.0. Guards against an
-// over-damped tuning that would leave the button visibly shrunken
-// after the user lifts off.
+// The test guards against an over-damped tuning that would leave the button
+// visibly shrunken after the user lifts off.
 func TestSpringSettlesOnReleaseWithin500ms(t *testing.T) {
 	sp := spring.New(springbutton.DefaultPressScale, 1.0, snappy())
 	for range 30 {
@@ -117,16 +99,11 @@ func TestSpringSettlesOnReleaseWithin500ms(t *testing.T) {
 	}
 }
 
-// TestTheChromeSpringButtonRecordsItsState is the state's own guard at the
-// pixels: a spring button handed a symbol in a chrome region draws the
-// platform's bordered toolbar control, and a control that records a yes draws
-// the chosen segment's patch inside its own box.
-//
-// It is pinned against the static chrome button rather than against a stored
-// image, because that is the claim: the spring variant is the same control
-// with a scale on press, so at rest — the spring starts settled at 1.0 and the
-// affine is the identity — it has to be the static drawing pixel for pixel, in
-// both states. The two states are also required to differ, or the pin would
+// The test pins against the static chrome button rather than against a
+// stored image, because the spring variant is the same control with a scale
+// on press: at rest the spring is settled at 1.0 and the affine is the
+// identity, so it has to be the static drawing pixel for pixel, in both
+// states. The two states are also required to differ, or the pin would
 // pass on a control that drew the patch in neither.
 func TestTheChromeSpringButtonRecordsItsState(t *testing.T) {
 	th := theme.Default()

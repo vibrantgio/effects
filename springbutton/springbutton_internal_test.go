@@ -8,19 +8,13 @@ import (
 	"github.com/vibrantgio/components/button"
 )
 
-// TestRenderStateForwardsEveryFieldPropsCarries guards renderState's hand-copy.
-//
-// SpringButton renders through button.Render, the pure renderer, so it has to
-// assemble the button.RenderState that button.Button assembles for itself.
-// Any field present on BOTH button.Props and button.RenderState must be copied
-// across, and the failure mode is silence.
-//
-// So the test names no field. It asks reflection which fields the two structs
-// share — by name AND type, which is what makes Props.Disabled
-// (rx.Observable[bool]) correctly not one of them — sets a distinctive
-// non-zero value on each, and requires all of them to arrive. Add a field to
-// the pair and forget to forward it and this test fails, whatever the field is
-// called.
+// SpringButton renders through button.Render, the pure renderer, so a field
+// present on both button.Props and button.RenderState must be copied
+// across, and the failure mode is silence. So the test names no field. It
+// asks reflection which fields the two structs share, by name and type,
+// which is what makes Props.Disabled (rx.Observable[bool]) correctly not
+// one of them. A field added to the pair and not forwarded fails this test,
+// whatever the field is called.
 func TestRenderStateForwardsEveryFieldPropsCarries(t *testing.T) {
 	stateT := reflect.TypeOf(button.RenderState{})
 	propsT := reflect.TypeOf(button.Props{})
@@ -60,15 +54,9 @@ func TestRenderStateForwardsEveryFieldPropsCarries(t *testing.T) {
 	}
 }
 
-// TestRenderStateKeepsTheInteractionHalf pins the other direction: the fields
-// that come off the live clickable rather than off Props must survive the copy
-// untouched.
-//
-// Which fields those are is asked of reflection rather than listed, the same
-// way round as the test above: a RenderState field Props also carries by name
-// and type is Props' to supply — the emphasis, the variant, the recorded yes —
-// and the test above is the one that guards it. What is left is the
-// interaction half, and none of it may be overwritten.
+// Which fields come off the live clickable is asked of reflection rather
+// than listed: a RenderState field that Props also carries by name and type
+// is Props' to supply, and the test above guards it.
 func TestRenderStateKeepsTheInteractionHalf(t *testing.T) {
 	in := button.RenderState{Hovered: true, Focused: true, Pressed: true, Disabled: true}
 	got := renderState(button.Props{}, in)
@@ -90,9 +78,8 @@ func TestRenderStateKeepsTheInteractionHalf(t *testing.T) {
 	}
 }
 
-// setDistinctive writes a non-zero value of v's own type into v, and reports
-// whether it knew how. Kept deliberately small: an unknown kind fails the test
-// loudly rather than silently skipping a field.
+// An unknown kind fails the test loudly rather than silently skipping a
+// field.
 func setDistinctive(v reflect.Value) bool {
 	switch v.Kind() {
 	case reflect.Bool:

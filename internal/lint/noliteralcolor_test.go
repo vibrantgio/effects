@@ -12,57 +12,35 @@ import (
 	"testing"
 )
 
-// exception exempts one file, or one directory subtree, from the literal
-// colour ban. Paths are repo-relative and slash-separated; every entry
-// must say why the colours there are legitimate.
+// A path is repo-relative and slash-separated. Every entry must say why the
+// colours there are legitimate.
 type exception struct {
 	path   string
 	reason string
 }
 
-// exceptions lists the deliberate literal-colour sites in this repo.
 var exceptions = []exception{
 	{
-		path: "depth/depth.go",
-		// color.NRGBA{A: 0} is the fully transparent outer stop of the
-		// shadow fade, paired with the keyShadowAlpha inner stop. An
-		// alpha-ramp endpoint, not a design colour.
+		path:   "depth/depth.go",
 		reason: "transparent outer stop of the shadow alpha ramp",
 	},
 }
 
-// TestNoLiteralColors enforces the design-token rule: library source must
-// not hard-code colour values. Every colour a component paints comes from
-// the theme's tokens — a hex literal in component code silently forks the
-// palette.
-//
-// Like TestNoGofontImports, the check walks the entire repository from the
-// module root, including nested modules, skipping only .git/, testdata/,
-// vendor/ and node_modules/. Files are fully parsed (go/parser, not
-// ImportsOnly) and matched on the AST, so this file's own prose does not
-// trip the lint. It flags every composite literal of type <pkg>.NRGBA —
-// where <pkg> is the local name of an import of image/color, aliased or
-// dot-imported — whose elements are all basic literals, e.g.
-// color.NRGBA{R: 0x15, G: 0x80, B: 0x3d, A: 0xff}, including such
-// literals written element-wise inside a []<pkg>.NRGBA literal.
+// A hex literal in component code silently forks the palette. The check
+// matches the parsed AST, so this file's own prose does not trip the lint.
 //
 // Three shapes are deliberately not flagged:
 //
-//   - _test.go files, wholesale. Golden tests and fixtures paint specific
-//     throwaway colours by nature; listing every fixture would bloat the
-//     allow-list without adding protection, since test colours never ship.
-//   - The empty literal color.NRGBA{}. The zero value expresses "unset"
+//   - _test.go files, wholesale: test colours never ship.
+//   - The empty literal color.NRGBA{}: the zero value expresses "unset"
 //     or "fully transparent", not a colour choice.
-//   - Literals with at least one non-literal element (variable, named
-//     constant, call, field access). Those construct or derive a colour
-//     at runtime — blends, lerps, tints of token colours — rather than
-//     hard-coding one.
+//   - Literals with at least one non-literal element: those construct or
+//     derive a colour at runtime rather than hard-coding one.
 //
-// Any remaining hard-coded colour in library source must be allow-listed
-// in exceptions below with a reason, or migrated to a token.
-//
-// The theme module is exempt by not carrying this test: its token
-// packages are where literal colours legitimately live.
+// Any other hard-coded colour in library source must be allow-listed in
+// exceptions with a reason, or migrated to a token. The theme module does
+// not carry this test: its token packages are where literal colours
+// legitimately live.
 func TestNoLiteralColors(t *testing.T) {
 	root, err := repoRoot()
 	if err != nil {
@@ -137,8 +115,6 @@ func TestNoLiteralColors(t *testing.T) {
 	}
 }
 
-// allowed reports whether the repo-relative slash path is covered by an
-// exceptions entry, either exactly (file) or as a subtree (directory).
 func allowed(rel string) bool {
 	for _, e := range exceptions {
 		if rel == e.path || strings.HasPrefix(rel, e.path+"/") {
@@ -148,8 +124,6 @@ func allowed(rel string) bool {
 	return false
 }
 
-// colorImportNames returns the local names under which the file imports
-// image/color, and whether it dot-imports it.
 func colorImportNames(f *ast.File) (names map[string]bool, dot bool) {
 	names = map[string]bool{}
 	for _, imp := range f.Imports {
@@ -171,8 +145,6 @@ func colorImportNames(f *ast.File) (names map[string]bool, dot bool) {
 	return names, dot
 }
 
-// isNRGBA reports whether the type expression denotes image/color's NRGBA
-// under one of the file's local import names.
 func isNRGBA(expr ast.Expr, names map[string]bool, dot bool) bool {
 	switch t := expr.(type) {
 	case *ast.SelectorExpr:
@@ -184,16 +156,12 @@ func isNRGBA(expr ast.Expr, names map[string]bool, dot bool) bool {
 	return false
 }
 
-// isNRGBASlice reports whether the type expression is a slice or array of
-// image/color's NRGBA, whose element literals may omit their type.
+// A slice's element literals may omit their type.
 func isNRGBASlice(expr ast.Expr, names map[string]bool, dot bool) bool {
 	arr, ok := expr.(*ast.ArrayType)
 	return ok && isNRGBA(arr.Elt, names, dot)
 }
 
-// allBasicLits reports whether every element of the composite literal is a
-// plain basic literal (optionally behind a field key) — i.e. the colour is
-// written out in full rather than computed.
 func allBasicLits(cl *ast.CompositeLit) bool {
 	for _, e := range cl.Elts {
 		if kv, ok := e.(*ast.KeyValueExpr); ok {
