@@ -1,84 +1,19 @@
-// Package glow renders luminance spreads around rectangular regions by
-// composing linear gradients.
+// Measured spread coverage over a dark background at Radius 16 (0 =
+// background, 1 = opaque spread): at 0.75·Radius the gradients read 0.43
+// along an edge normal but 0.00 along the 45° diagonal, where a Gaussian
+// blur reads a consistent 0.02/0.005. The corner tiles' far stop sits at
+// Radius/√2, so the diagonal falloff dies at about 0.71·Radius with a C0
+// kink, an octagonal rim that grows more obvious with Radius.
 //
-// A spread is a soft luminous fringe extending Radius pixels outside a
-// bounds rectangle, fading from the spread colour at the inner edge to
-// fully transparent at the outer edge. Gio's render pipeline only
-// exposes [paint.LinearGradientOp] (no native radial gradient), so
-// glow approximates a radial falloff by composing eight linear
-// gradients — one per edge band, one per corner — each clipped to its
-// own region so corners do not double-paint.
-//
-// # Geometry
-//
-// The spread region is the strip between bounds and bounds expanded by
-// Radius. It splits into eight axis-aligned tiles:
-//
-//	+-------+-------------+-------+
-//	| TL    |    Top      |    TR |
-//	+-------+-------------+-------+
-//	|       |             |       |
-//	| Left  |  (bounds)   | Right |
-//	|       |             |       |
-//	+-------+-------------+-------+
-//	| BL    |   Bottom    |    BR |
-//	+-------+-------------+-------+
-//
-// Edge tiles (Top/Right/Bottom/Left) carry a linear gradient
-// perpendicular to the bounds edge: opaque at the inner side, zero
-// alpha at the outer side. Corner tiles carry a 45°-diagonal gradient
-// whose far stop sits at half the corner-square's diagonal, so that
-// the gradient hits zero alpha exactly along the corner-tile edges
-// shared with the adjacent edge tiles. This produces a seamless
-// alpha boundary between corner and edge tiles without double-paint.
-//
-// The interior of bounds is never touched: callers that want the
-// spread to sit beneath a foreground shape should call [Spread] first
-// and then draw the shape on top.
-//
-// # What the caller has to handle
-//
-// [Spread] draws entirely outside bounds and returns nothing. It is not a
-// [layout.Widget] and it reserves no space, so in a [layout.Flex] the
-// spread spills over whatever sits next to it unless the caller either
-// insets by Radius to make room or pushes a [clip.Rect] to cut it off.
-// Nothing in this package can do that for you — it does not know what
-// bounds means in the surrounding layout.
-//
-// [Options.Radius] is in pixels, not dp. The same Radius is a visibly
-// wider spread on a 1x display than on a 2x one, which is backwards from
-// every other size in the design system; convert with gtx.Dp first if
-// the spread should look the same at both densities.
-//
-// The falloff is an approximation twice over. Eight linear gradients
-// are not a radial gradient — the alpha along a diagonal differs from
-// the alpha at the same distance along an axis — and the shape is
-// always the bounds rectangle, so a spread around a rounded or circular
-// foreground is squared off at the corners.
-//
-// # Falloff characteristics
-//
-// The rim is chamfered: the corner tiles' far stop sits at Radius/√2,
-// so the diagonal falloff dies at ~0.71·Radius with a C0 kink, an
-// octagonal rim that grows more obvious with Radius. Measured spread
-// coverage over a dark background at Radius 16 (0 = background,
-// 1 = opaque spread): at 0.75·Radius the gradient reads 0.43 along an
-// edge normal but 0.00 along the 45° diagonal, where a Gaussian blur
-// reads a consistent 0.02/0.005.
-//
-// A blur-based glow gives that true radial falloff with no tile seams,
-// and is deliberately not offered: it costs 0.2–0.8 ms of
-// events-thread CPU plus an image-sized allocation and a texture
-// upload per glow per frame, against the gradient path's ~0.5 µs of op
-// recording (ten-core Apple Silicon, darwin/arm64, go test -bench).
-// Caching cannot recover that, because the glows worth having animate
-// Radius or Intensity and so miss any shape-keyed cache every frame. A
-// prototype, the falloff comparison and the benchmarks live in
-// blurglow_test.go and ship no API.
+// A blur-based glow costs 0.2–0.8 ms of events-goroutine CPU plus an
+// image-sized allocation and a texture upload per glow per frame, against
+// the gradient path's ~0.5 µs of op recording (ten-core Apple Silicon,
+// darwin/arm64, go test -bench). The prototype, the falloff comparison
+// and the benchmarks are in blurglow_test.go.
 //
 // Blurring is also not a drop-in: blurring a step edge halves it, so a
-// blur spread's inner rim renders at 0.39 coverage where the gradient
-// renders 0.99, and a replacement would need intensity compensation or
+// blur spread's inner rim renders at 0.39 coverage where the gradients
+// render 0.99. A replacement would need intensity compensation or
 // pre-blur shape dilation.
 package glow
 
@@ -92,29 +27,22 @@ import (
 	"gioui.org/op/paint"
 )
 
-// Options configures a single [Spread] call.
 type Options struct {
-	// Color is the spread's luminance colour. The alpha channel scales
-	// the inner-edge alpha; pass alpha 255 for a fully opaque inner
-	// edge and use [Options.Intensity] to dim it.
+	// The alpha channel scales the inner-edge alpha: pass alpha 255 for a
+	// fully opaque inner edge and dim it with [Options.Intensity].
 	Color color.NRGBA
 
-	// Radius is the spread extent in pixels — how far the luminance
-	// bleeds beyond bounds. Zero or negative produces no spread.
+	// Zero or negative draws no spread. Radius is in pixels, not dp: convert
+	// with gtx.Dp first if the spread should look the same at both densities.
 	Radius int
 
-	// Intensity is the peak alpha multiplier in [0, 1] applied at the
-	// inner edge. Values outside the range are clamped: <= 0 produces
-	// no spread, > 1 is treated as 1.
+	// In [0, 1]: <= 0 draws no spread, and a value > 1 is treated as 1.
 	Intensity float64
 }
 
-// Spread paints a luminance spread around bounds onto gtx.Ops, composing
-// eight linear gradients (four edges, four corners). The spread is
-// painted in the region outside bounds and never overlaps the
-// interior; bounds itself is left untouched.
-//
-// Spread is a no-op when Radius <= 0 or Intensity <= 0.
+// The interior of bounds is never touched: a caller that wants the spread
+// beneath a foreground shape calls Spread first and then draws the shape
+// on top.
 func Spread(gtx layout.Context, bounds image.Rectangle, opts Options) {
 	if opts.Radius <= 0 || opts.Intensity <= 0 {
 		return
@@ -132,9 +60,8 @@ func Spread(gtx layout.Context, bounds image.Rectangle, opts Options) {
 	r := opts.Radius
 	bMin, bMax := bounds.Min, bounds.Max
 
-	// Edge bands. Inner stop sits flush with the bounds edge so the
-	// row immediately outside bounds renders at near-peak alpha; the
-	// outer stop sits at distance Radius for zero alpha.
+	// The inner stop sits flush with the bounds edge so the row immediately
+	// outside bounds renders at near-peak alpha.
 	fillTile(gtx,
 		image.Rect(bMin.X, bMin.Y-r, bMax.X, bMin.Y),
 		f32.Pt(0, float32(bMin.Y-r)), outer,
@@ -156,12 +83,9 @@ func Spread(gtx layout.Context, bounds image.Rectangle, opts Options) {
 		f32.Pt(float32(bMax.X+r), 0), outer,
 	)
 
-	// Corner tiles: gradient runs along the diagonal from the inner
-	// corner outward. Placing the outer stop at half the radius along
-	// the diagonal makes the gradient hit zero alpha exactly along
-	// the two corner-tile edges that meet the adjacent edge tiles —
-	// matching the edge tiles' alpha at those shared boundaries and
-	// avoiding any seam.
+	// The outer stop at (r/2, r/2) from the inner corner makes the corner's
+	// alpha equal the edge tiles' alpha along both shared edges, so no seam
+	// shows.
 	h := float32(r) / 2
 	fillTile(gtx,
 		image.Rect(bMin.X-r, bMin.Y-r, bMin.X, bMin.Y),

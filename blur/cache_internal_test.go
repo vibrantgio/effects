@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// testImage returns a w×h seeded-noise NRGBA image. (The external
-// test package has its own noise helper; this one is in-package so
-// cache tests can read the unexported blur counter.)
+// In-package so the cache tests can read the unexported blur counter; the
+// external test package has its own noise helper.
 func testImage(w, h int, seed int64) *image.NRGBA {
 	rng := rand.New(rand.NewSource(seed))
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -18,9 +17,6 @@ func testImage(w, h int, seed int64) *image.NRGBA {
 	return im
 }
 
-// TestCacheRepeatDoesNoWork asserts the core contract: a repeated
-// call with unchanged inputs performs no blur and returns the
-// identical ImageOp value.
 func TestCacheRepeatDoesNoWork(t *testing.T) {
 	var c Cache
 	src := testImage(64, 48, 1)
@@ -37,9 +33,6 @@ func TestCacheRepeatDoesNoWork(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidation asserts that changing sigma, the divisor (and
-// with it the target size), or the source identity each triggers a
-// fresh blur.
 func TestCacheInvalidation(t *testing.T) {
 	var c Cache
 	src := testImage(64, 48, 1)
@@ -67,8 +60,6 @@ func TestCacheInvalidation(t *testing.T) {
 		t.Fatalf("new source identity: %d blurs, want 4", c.blurs)
 	}
 
-	// And all of the above are now cached: replaying every call
-	// does no further work.
 	c.Image(src, 4)
 	c.Image(src, 6)
 	c.Image(src, 4, WithDivisor(4))
@@ -78,9 +69,6 @@ func TestCacheInvalidation(t *testing.T) {
 	}
 }
 
-// TestCacheDefaultDivisor pins the divisor rule — the largest power
-// of two ≤ sigma/2, clamped to [1, 8] — and that Image applies it to
-// the returned op's size.
 func TestCacheDefaultDivisor(t *testing.T) {
 	cases := []struct {
 		sigma float64
@@ -105,9 +93,6 @@ func TestCacheDefaultDivisor(t *testing.T) {
 	}
 }
 
-// TestCacheEviction asserts the LRU bound: the cache holds at most
-// maxEntries results, the least recently used entry is the one to
-// go, and recently used entries survive.
 func TestCacheEviction(t *testing.T) {
 	var c Cache
 	srcs := make([]*image.NRGBA, maxEntries+1)
@@ -136,9 +121,6 @@ func TestCacheEviction(t *testing.T) {
 	}
 }
 
-// TestCacheDownscaledBlurMatches asserts the downscale path really
-// blurs: the ÷2 result approximates a full-resolution blur — compare
-// against Gaussian at full size, tolerating the resampling error.
 func TestCacheDownscaledBlurMatches(t *testing.T) {
 	var c Cache
 	src := testImage(128, 96, 7)
@@ -169,7 +151,7 @@ func TestCacheDownscaledBlurMatches(t *testing.T) {
 	}
 }
 
-// TestCacheConcurrent exercises the mutex under the race detector.
+// This test exercises the mutex under the race detector.
 func TestCacheConcurrent(t *testing.T) {
 	var c Cache
 	srcs := []*image.NRGBA{testImage(32, 32, 1), testImage(32, 32, 2)}

@@ -10,8 +10,6 @@ import (
 	"github.com/vibrantgio/effects/blur"
 )
 
-// noiseImage returns a w×h image of seeded uniform random noise in all
-// four channels.
 func noiseImage(w, h int, seed int64) *image.NRGBA {
 	rng := rand.New(rand.NewSource(seed))
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -21,10 +19,8 @@ func noiseImage(w, h int, seed int64) *image.NRGBA {
 	return im
 }
 
-// referenceGaussian is the trusted answer: a separable direct
-// convolution with the true Gaussian kernel in float64, clamp-extend
-// at the edges (the same edge policy as the package under test, so any
-// difference is purely kernel shape).
+// Clamp-extend at the edges is the edge policy of the package under
+// test, so any difference from it is purely kernel shape.
 func referenceGaussian(src *image.NRGBA, sigma float64) *image.NRGBA {
 	w, h := src.Rect.Dx(), src.Rect.Dy()
 	radius := int(math.Ceil(3 * sigma))
@@ -76,8 +72,7 @@ func referenceGaussian(src *image.NRGBA, sigma float64) *image.NRGBA {
 	return dst
 }
 
-// channelStats returns the mean and variance of channel c across the
-// sub-rectangle r of im (r in im's coordinate space).
+// r is in im's coordinate space.
 func channelStats(im *image.NRGBA, c int, r image.Rectangle) (mean, variance float64) {
 	n := float64(r.Dx() * r.Dy())
 	var sum, sumSq float64
@@ -93,17 +88,9 @@ func channelStats(im *image.NRGBA, c int, r image.Rectangle) (mean, variance flo
 	return mean, sumSq/n - mean*mean
 }
 
-// TestGaussianConvergence compares the 3-pass box approximation
-// against a direct true-Gaussian convolution on random noise: the
-// per-channel variance reduction var(blurred)/var(src) must agree
-// within a few percent, and no pixel may stray far.
-//
-// The comparison runs over the interior where both kernels have full
-// support (a margin of 3σ is excluded): inside the border band the two
-// edge-clamp policies compose differently — clamping each box pass is
-// not the same operator as clamping one composed kernel — so border
-// pixels measure edge policy, not kernel convergence. The edge policy
-// has its own tests below.
+// The comparison excludes a border band of 3σ: inside it, clamping each
+// box pass is not the same operator as clamping one composed kernel, so
+// border pixels measure edge policy, not kernel convergence.
 func TestGaussianConvergence(t *testing.T) {
 	for _, sigma := range []float64{4, 8} {
 		src := noiseImage(192, 192, 1)
@@ -150,9 +137,8 @@ func TestGaussianConvergence(t *testing.T) {
 	}
 }
 
-// TestUniformStaysUniform is the edge test: a blur that darkens or
-// wraps at the borders breaks uniformity there first. A uniform input
-// must come back byte-exact uniform right up to the edge.
+// A blur that darkens or wraps at the borders breaks uniformity there
+// first.
 func TestUniformStaysUniform(t *testing.T) {
 	c := color.NRGBA{R: 201, G: 117, B: 63, A: 255}
 	src := image.NewNRGBA(image.Rect(0, 0, 64, 48))
@@ -178,9 +164,6 @@ func TestUniformStaysUniform(t *testing.T) {
 	check("Box radius=7", dst)
 }
 
-// TestMeanPreserved catches wrap and darken on non-uniform input:
-// blurring redistributes energy but must not create or destroy it, so
-// the per-channel mean survives to within rounding.
 func TestMeanPreserved(t *testing.T) {
 	src := noiseImage(160, 90, 2)
 	got := blur.Gaussian(src, 6)
@@ -194,8 +177,6 @@ func TestMeanPreserved(t *testing.T) {
 	}
 }
 
-// TestIdentity: radius-0 box and sigma<=0 Gaussian must be exact
-// copies.
 func TestIdentity(t *testing.T) {
 	src := noiseImage(37, 23, 3)
 
@@ -215,9 +196,6 @@ func TestIdentity(t *testing.T) {
 	}
 }
 
-// TestSubImage locks the stride and origin handling: blurring a
-// sub-image view must equal blurring the same pixels as a standalone
-// image.
 func TestSubImage(t *testing.T) {
 	base := noiseImage(96, 96, 4)
 	rect := image.Rect(16, 8, 80, 72)
@@ -239,8 +217,6 @@ func TestSubImage(t *testing.T) {
 	}
 }
 
-// TestBlurrerInPlace: dst == src must give the same result as
-// blurring into a separate destination.
 func TestBlurrerInPlace(t *testing.T) {
 	src := noiseImage(64, 64, 5)
 	want := blur.Gaussian(src, 5)
@@ -255,9 +231,8 @@ func TestBlurrerInPlace(t *testing.T) {
 	}
 }
 
-// Benchmarks at the backdrop pipeline's resolutions. Sigma follows the
-// backdrop model — the radius lives in source pixels, so halving the
-// resolution halves sigma (σ=8 at ÷1). These time the blur alone.
+// Sigma follows the backdrop model: halving the resolution halves sigma
+// (σ=8 at ÷1).
 func benchmarkGaussian(b *testing.B, w, h int, sigma float64) {
 	src := noiseImage(w, h, 6)
 	dst := image.NewNRGBA(src.Rect)

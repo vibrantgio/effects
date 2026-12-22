@@ -15,16 +15,10 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestRampLandsWhereThePlatformComposites walks the rendered ramp outward
-// from the surface's edge and holds every pixel of it against the value the
-// platform's own blend puts there: the encoded byte kept at (1 − coverage)
-// of the plane it falls on.
-//
-// The ramp is drawn over the window's own plane in each scheme and over the
-// platform's accent, which is where a blend in linear light misses widest —
-// the accent's middle channel is the one a gamma error moves most. One 255th
-// is the whole tolerance, and it is the tolerance the ramp itself was fitted
-// to off the sidebar-shadow captures.
+// The accent is where a blend in linear light misses widest: the accent's
+// middle channel is the one a gamma error moves most. One 255th is the
+// whole tolerance, and it is the tolerance the ramp itself was fitted to
+// off the sidebar-shadow captures.
 func TestRampLandsWhereThePlatformComposites(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

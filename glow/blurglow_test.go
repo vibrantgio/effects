@@ -1,8 +1,6 @@
 package glow_test
 
-// The blur-based glow prototype, its falloff comparison against the
-// shipped eight-gradient spread, and the cost benchmarks recorded in the
-// package doc. The prototype is test-only on purpose: nothing here
+// The blur-based glow prototype is test-only on purpose: nothing here
 // ships as API.
 
 import (
@@ -24,24 +22,18 @@ import (
 	glow "github.com/vibrantgio/effects/glow"
 )
 
-// blurglowDump, when set to a directory, makes the falloff-comparison
-// test write side-by-side PNGs of the gradient and blur spreads there.
 var blurglowDump = flag.String("blurglow.dump", "", "directory to write blur-vs-gradient comparison PNGs")
 
-// blurSigma maps the gradient path's Radius to the prototype's blur
-// sigma. The gradient fades to zero at exactly Radius; a Gaussian-
-// blurred step edge decays to ~2% at 2σ, so σ = Radius/2 matches the
-// visible extents.
+// The gradient fades to zero at exactly Radius; a Gaussian-blurred step
+// edge decays to ~2% at 2σ, so σ = Radius/2 matches the visible extents.
 func blurSigma(radius int) float64 { return float64(radius) / 2 }
 
-// rasterSpreadShape fills the spread shape — the bounds rectangle at peak
-// alpha — into dst. The colour planes are filled with the spread colour
-// over the WHOLE image, not just the shape: effects/blur blurs straight-
-// alpha channels independently (its documented translucency caveat),
-// so blurring a coloured shape over transparent black would bleed
-// black into the spread and dim it to roughly alpha². Keeping the colour
-// planes uniform makes the straight-alpha blur premultiplied-correct
-// for this single-colour source; only alpha carries the shape.
+// The colour planes hold the spread colour over the whole image, not just
+// the shape: effects/blur blurs straight-alpha channels independently, so
+// blurring a coloured shape over transparent black would bleed black into
+// the spread and dim it to roughly alpha². Uniform colour planes make the
+// straight-alpha blur premultiplied-correct for this single-colour
+// source.
 func rasterSpreadShape(dst *image.NRGBA, bounds image.Rectangle, opts glow.Options) {
 	inner := opts.Color
 	intensity := opts.Intensity
@@ -66,20 +58,17 @@ func rasterSpreadShape(dst *image.NRGBA, bounds image.Rectangle, opts glow.Optio
 	}
 }
 
-// blurSpread is the prototype pipeline for one frame: rasterize the
-// shape, blur it in place, wrap it as a paint op. The NRGBA buffer is
-// caller-owned and reused across frames; the ImageOp conversion
-// (NewImageOp copies NRGBA into a fresh premultiplied RGBA) is part of
-// the honest per-frame cost, as is the GPU texture upload it implies.
+// The NRGBA buffer is caller-owned and reused across frames. The ImageOp
+// conversion (NewImageOp copies NRGBA into a fresh premultiplied RGBA) is
+// part of the honest per-frame cost, as is the GPU texture upload it
+// implies.
 func blurSpread(buf *image.NRGBA, bounds image.Rectangle, opts glow.Options, blurrer *blur.Blurrer) paint.ImageOp {
 	rasterSpreadShape(buf, bounds, opts)
 	blurrer.Gaussian(buf, buf, blurSigma(opts.Radius))
 	return paint.NewImageOp(buf)
 }
 
-// blurScene composes the same fixture as scene() but with the blur
-// prototype in place of glow.Spread: dark backdrop, blurred spread image,
-// black foreground rect on top (covering the blur's inward bleed).
+// The black foreground rect on top covers the blur's inward bleed.
 func blurScene(imgOp paint.ImageOp, bounds image.Rectangle) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -90,14 +79,12 @@ func blurScene(imgOp paint.ImageOp, bounds image.Rectangle) layout.Widget {
 	}
 }
 
-// frac normalizes a rendered red-channel byte to spread coverage in
-// [0, 1]: 0 at the dark background, 1 at a fully opaque white spread.
+// 0 is the dark background, 1 a fully opaque white spread.
 func frac(r uint8) float64 {
 	return (float64(r) - float64(bgColor.R)) / (255 - float64(bgColor.R))
 }
 
-// edgeProfile samples spread coverage along the outward normal of the
-// right bounds edge at mid-height: index d is d pixels outside bounds.
+// Index d is d pixels outside bounds.
 func edgeProfile(img *image.RGBA, bounds image.Rectangle, n int) []float64 {
 	y := (bounds.Min.Y + bounds.Max.Y) / 2
 	p := make([]float64, n)
@@ -108,8 +95,7 @@ func edgeProfile(img *image.RGBA, bounds image.Rectangle, n int) []float64 {
 	return p
 }
 
-// cornerProfile samples spread coverage along the 45° diagonal from the
-// bottom-right corner: index d is Euclidean distance d from the corner.
+// Index d is Euclidean distance d from the corner.
 func cornerProfile(img *image.RGBA, bounds image.Rectangle, n int) []float64 {
 	p := make([]float64, n)
 	for d := 0; d < n; d++ {
@@ -120,18 +106,6 @@ func cornerProfile(img *image.RGBA, bounds image.Rectangle, n int) []float64 {
 	return p
 }
 
-// TestBlurGlowFalloffComparison renders the golden fixture through
-// both paths and quantifies the falloff differences recorded in the
-// package doc:
-//
-//   - inner edge: the gradient starts at peak alpha flush with bounds;
-//     the blur of a step edge starts at ~half, so the blur spread's
-//     visible inner rim is roughly half as bright at equal Intensity.
-//   - corners: the gradient's diagonal falloff hits zero at Radius/√2
-//     (~0.71R) while its edge falloff runs to R — an anisotropic rim
-//     with a C0 kink at the tile seams. The blur is smooth and still
-//     above background beyond 0.71R on the diagonal.
-//   - smoothness: both blur profiles are monotone non-increasing.
 func TestBlurGlowFalloffComparison(t *testing.T) {
 	opts := glow.Options{Color: spreadColor, Radius: spreadRadius, Intensity: 1}
 
@@ -153,7 +127,6 @@ func TestBlurGlowFalloffComparison(t *testing.T) {
 		t.Logf("%4d  %-10.3f %-10.3f  %-10.3f %-10.3f", d, gradEdge[d], gradCorner[d], blurEdge[d], blurCorner[d])
 	}
 
-	// Inner edge: gradient near peak, blur near half.
 	if gradEdge[0] < 0.9 {
 		t.Errorf("gradient inner edge coverage = %.3f, want >= 0.9", gradEdge[0])
 	}
@@ -161,10 +134,6 @@ func TestBlurGlowFalloffComparison(t *testing.T) {
 		t.Errorf("blur inner edge coverage = %.3f, want ~0.5 (step edge halves under blur)", blurEdge[0])
 	}
 
-	// Corner anisotropy of the gradient path: at 0.75R along the
-	// diagonal the corner tile has already faded out (its far stop is
-	// at R/√2 ≈ 0.71R) while the edge at the same distance is still
-	// clearly lit — a corner-vs-edge gap the blur does not have.
 	d75 := spreadRadius * 3 / 4
 	if gradCorner[d75] > 0.03 {
 		t.Errorf("gradient 45° coverage at 0.75R = %.3f, want ~0 (corner stop at R/√2)", gradCorner[d75])
@@ -176,7 +145,7 @@ func TestBlurGlowFalloffComparison(t *testing.T) {
 		t.Errorf("blur corner-vs-edge gap at 0.75R = %.3f, want < 0.1 (smooth falloff)", gap)
 	}
 
-	// Smoothness: blur profiles decay monotonically (1-byte AA slack).
+	// 1-byte antialiasing slack.
 	const slack = 1.5 / 255
 	for d := 1; d < n; d++ {
 		if blurEdge[d] > blurEdge[d-1]+slack {
@@ -192,8 +161,7 @@ func TestBlurGlowFalloffComparison(t *testing.T) {
 	}
 }
 
-// dumpComparison writes the two fixture renders plus a 3×-parameter
-// pair (R=48) where the corner difference is easy to eyeball.
+// The 3×-parameter pair (R=48) makes the corner difference easy to see.
 func dumpComparison(t *testing.T, gradImg, blurImg *image.RGBA) {
 	t.Helper()
 	if err := os.MkdirAll(*blurglowDump, 0o755); err != nil {
@@ -217,15 +185,11 @@ func dumpComparison(t *testing.T, gradImg, blurImg *image.RGBA) {
 	save("blur-spread-3x.png", golden.Capture(t, big, blurScene(blurSpread(buf, bigBounds, bigOpts, &blurrer), bigBounds)))
 }
 
-// ---- cost benchmarks ----
-//
 // The animated glow is the deciding case: Radius or Intensity change
 // every frame, so any (shape params → blurred image) cache misses by
 // construction and the full prototype pipeline runs per frame. The
 // gradient path's per-frame cost is op construction alone.
 
-// BenchmarkGradientSpreadOps is the shipped path's entire per-frame CPU
-// cost: recording eight gradient tiles into an op list.
 func BenchmarkGradientSpreadOps(b *testing.B) {
 	var ops op.Ops
 	gtx := layout.Context{Constraints: layout.Exact(frameSize), Ops: &ops}
@@ -237,11 +201,8 @@ func BenchmarkGradientSpreadOps(b *testing.B) {
 	}
 }
 
-// benchmarkBlurSpreadRaster measures the prototype's per-frame CPU cost
-// for a bw×bh px glow shape with the given radius: rasterize + blur +
-// NewImageOp (which copies NRGBA into a fresh premultiplied RGBA). The
-// GPU texture upload each fresh ImageOp implies at draw time is on top
-// of this and not measured here.
+// The GPU texture upload each fresh ImageOp implies at draw time is on
+// top of this cost and not measured here.
 func benchmarkBlurSpreadRaster(b *testing.B, bw, bh, radius int) {
 	frame := image.Pt(bw+2*radius, bh+2*radius)
 	bounds := image.Rect(radius, radius, radius+bw, radius+bh)
@@ -260,11 +221,9 @@ func BenchmarkBlurSpreadRaster132x72(b *testing.B) { benchmarkBlurSpreadRaster(b
 // Card-sized glow: 300×96 shape, radius 24 (image 348×144).
 func BenchmarkBlurSpreadRaster348x144(b *testing.B) { benchmarkBlurSpreadRaster(b, 300, 96, 24) }
 
-// BenchmarkBlurSpreadBackdrop132x72 is the general-shape variant of the
-// prototype: instead of a CPU raster of a rectangle, the shape is
-// rendered by the GPU through blur.Backdrop (headless render +
-// readback + blur), which is what an arbitrary clip-path glow would
-// need. Divisor 1: at button sizes there is nothing to downscale.
+// An arbitrary clip-path glow needs its shape rendered by the GPU through
+// blur.Backdrop (headless render + readback + blur), not a CPU raster of
+// a rectangle. Divisor 1: at button sizes there is nothing to downscale.
 func BenchmarkBlurSpreadBackdrop132x72(b *testing.B) {
 	if !blur.Available() {
 		b.Skip("headless rendering not supported")
@@ -285,13 +244,8 @@ func BenchmarkBlurSpreadBackdrop132x72(b *testing.B) {
 	}
 }
 
-// benchmarkAnimatedFrame is the end-to-end per-frame comparison: build
-// the scene's ops the way an animating layout.Widget would every frame and
-// render them through a headless window. For the blur path that
-// includes raster + blur + NewImageOp + the texture upload of the
-// fresh image; for the gradient path just op recording. Headless
-// Frame() timing stands in for the compositor's — same GPU work,
-// minus presentation.
+// Headless Frame() timing stands in for the compositor's: the same GPU
+// work, minus presentation.
 func benchmarkAnimatedFrame(b *testing.B, build func(ops *op.Ops)) {
 	w, err := headless.NewWindow(frameW, frameH)
 	if err != nil {

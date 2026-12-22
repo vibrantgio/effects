@@ -1,78 +1,3 @@
-// Package depth renders the shadow a floating surface casts, by composing
-// linear gradients.
-//
-// # An explicit effect, never a default
-//
-// A shadow is what tells a floating thing from a raised one. A raised
-// surface — a card, a grouped box, a filled inset — is told by its own small
-// step of fill and draws no shadow at all; a floating one — a dialog, a
-// toast, a menu, a popover, a tooltip — stands on the window's own plane and
-// is told by this. No component should default into calling this package for
-// something that stays where it is.
-//
-// The cost difference backs the rule. One [Shadow] call issues eight
-// [paint.LinearGradientOp] fills — four edge bands and four corner
-// tiles — plus one interior fill: nine paint operations per shadow,
-// every frame it is drawn. A step of fill is a single [paint.FillShape].
-//
-// # The measurement
-//
-// This package owns no measurement. What it draws is a reading it is
-// handed — a [tokens.DropShadow], a coverage with the reach and the offset it
-// was fitted at — and every one of those is recorded in theme/tokens beside
-// the fill it belongs to. The reading behind a floating surface is the
-// platform's, not a recommendation: outward from a floating pane's 1 px edge stroke the
-// window's #232a2e plane reads #20272b and recovers to #232a2e over 24 px,
-// identically in finder-sidebar-shadow.png and reminders-sidebar-shadow.png
-// in the organization's macOS reference. Black at 0.075 reproduces the
-// darkest pixel on every channel, which is what tokens.PlatformColors'
-// FloatingShadow carries, and the falloff from there is LINEAR in the encoded
-// pixel: with the peak at the pane's edge and zero 24 px out, a linear ramp
-// reproduces the captured byte to within one 255th at every distance on every
-// channel, and no other shape tried does better — a square falloff misses 24
-// of the 29 sampled distances, a square-root one 16 and a smoothstep 11,
-// against the linear ramp's 10, and every miss in every shape is a single
-// 255th, the plane being dark enough that one unit is a twentieth of the
-// whole shadow.
-//
-// The coverage handed to Gio is not that number. Gio blends a coverage it is
-// handed in linear light, because it renders into an sRGB target, while the
-// platform blends the encoded byte; so the peak goes over at
-// [vgcolor.LinearCoverage] of it — 0x28 where the shadow carries 0x13 — and
-// the gradient carries that down to nothing. Over the whole ramp and every
-// surface byte that lands where the platform's own blend lands to within one
-// 255th, the same bound the ramp was fitted to.
-//
-// The floating surface's ramp is symmetric around it, with no downward bias:
-// its captures are of a vertical edge and show the peak at the pane's own
-// edge, and nothing measured supports lighting that shadow from above, so its
-// reading carries a zero offset and the shadow rectangle is the caller's
-// bounds. A reading whose own capture is heavier below the shape than over it
-// — the inset pane's — carries the offset that says so, and the rectangle is
-// sunk by it.
-//
-// # Geometry
-//
-// A shadow is a soft fringe around the caller's bounds: the interior filled
-// at the peak coverage — so the ring stays continuous once the caller paints
-// their foreground on top — and eight gradient tiles carrying the ramp out to
-// the reach.
-//
-// # Rounding
-//
-// The interior fill is a [clip.RRect] at the caller's radius, so a
-// caller passing the same radius it rounds its foreground to does not
-// get square dark wedges showing through the rounded corners; the
-// corner tiles of the penumbra grow inward to cover the notch between
-// the rounded interior and the square corner, keeping the ramp
-// seam-free. Radius 0 gives a square shadow.
-//
-// # Fading one
-//
-// A surface that fades passes a shadow whose own coverage is scaled, rather
-// than wrapping the call in a [paint.PushOpacity] layer: the parameter is the
-// colour to draw the peak in, so a toast at a third of its way in hands over
-// FloatingShadow with a third of its coverage.
 package depth
 
 import (
@@ -89,26 +14,26 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// bezierCircle is the cubic-Bézier control-point ratio that best
-// approximates a quarter circle: 4/3·(√2−1).
+// 4/3·(√2−1), the cubic-Bézier control-point ratio that best approximates
+// a quarter circle.
 const bezierCircle = 0.55228475
 
-// Shadow paints the shadow sh casts around bounds onto gtx.Ops: sh.Peak at
-// the edge of sh's own rectangle, falling linearly to nothing sh.Reach away,
-// with that rectangle sunk sh.Offset below bounds.
+// radius is in pixels: a caller passes the radius it rounds its
+// foreground to, so the interior fill cannot show through the rounding as
+// square wedges, and 0 keeps the square geometry. A zero coverage, or a
+// reach that rounds to zero pixels at the current metric, paints nothing.
 //
-// sh is a reading this package does not own: the platform's FloatingShadow,
-// its PaneShadow, or a copy of one whose coverage the caller has scaled to
-// fade with the surface — see [tokens.DropShadow.WithPeak]. The reach and the
-// offset travel with the coverage because a coverage fitted at one reach is
-// not the same coverage at another.
+// A surface that fades passes sh with its coverage scaled
+// ([tokens.DropShadow.WithPeak]), rather than wrapping the call in a
+// [paint.PushOpacity] layer.
 //
-// radius rounds the shadow's corners, in pixels: callers pass the radius they
-// round their foreground to, so the interior fill cannot show through the
-// rounding as square wedges, and 0 keeps the square geometry.
-//
-// A zero coverage, or a reach that rounds to zero pixels at the current
-// metric, paints nothing.
+// The falloff is linear in the encoded pixel. Over the sidebar-shadow
+// captures of the stored reference, a linear ramp from the peak at the
+// pane's edge to zero 24 px out reproduces the captured byte to within
+// one 255th at every distance on every channel. No other shape tried does
+// better: a square falloff misses 24 of the 29 sampled distances, a
+// square-root one 16 and a smoothstep 11, against the linear ramp's 10,
+// and every miss in every shape is a single 255th.
 func Shadow(gtx layout.Context, bounds image.Rectangle, radius int, sh tokens.DropShadow) {
 	extent := gtx.Metric.Dp(unit.Dp(sh.Reach))
 	if extent <= 0 || sh.Peak.A == 0 {
@@ -123,18 +48,15 @@ func Shadow(gtx layout.Context, bounds image.Rectangle, radius int, sh tokens.Dr
 	if m := min(shadowBounds.Dx(), shadowBounds.Dy()) / 2; radius > m {
 		radius = m
 	}
-	// Gio blends a coverage it is handed in linear light and the platform
-	// blends the encoded byte, so the ramp is handed over at the coverage
-	// fitted to Gio's blend. At and below this shadow's own 0x13 that fit
-	// lands the platform's byte to within one 255th on every surface — the
-	// same bound the ramp itself was fitted to.
+	// At and below the floating shadow's 0x13, the coverage fitted to Gio's
+	// linear-light blend lands the platform's byte to within one 255th on
+	// every surface, the same bound the ramp itself was fitted to.
 	inner := shadow
 	inner.A = vgcolor.LinearCoverage(shadow.A)
 	outer := color.NRGBA{R: shadow.R, G: shadow.G, B: shadow.B}
 
-	// The interior, rounded to the caller's radius. Most of it is covered by
-	// the caller's foreground; filling it keeps the ring of tiles around it
-	// continuous at their inner seam.
+	// The caller's foreground covers most of the interior; filling it keeps
+	// the ring of tiles around it continuous at their inner seam.
 	if radius == 0 {
 		paint.FillShape(gtx.Ops, inner, clip.Rect(shadowBounds).Op())
 	} else {
@@ -148,10 +70,9 @@ func Shadow(gtx layout.Context, bounds image.Rectangle, radius int, sh tokens.Dr
 	rho := radius
 	bMin, bMax := shadowBounds.Min, shadowBounds.Max
 
-	// Edge bands, shortened by the corner radius so the corner tiles
-	// own the rounded ends. Inner stop is flush with the shadow
-	// rectangle's edge (matching the interior fill at the seam); outer
-	// stop sits at distance extent for zero alpha.
+	// The edge bands are shortened by the corner radius so the corner tiles
+	// own the rounded ends. The inner stop is flush with the shadow
+	// rectangle's edge to match the interior fill at the seam.
 	fillTile(gtx,
 		image.Rect(bMin.X+rho, bMin.Y-r, bMax.X-rho, bMin.Y),
 		f32.Pt(0, float32(bMin.Y-r)), outer,
@@ -173,32 +94,26 @@ func Shadow(gtx layout.Context, bounds image.Rectangle, radius int, sh tokens.Dr
 		f32.Pt(float32(bMax.X+r), 0), outer,
 	)
 
-	// Corner tiles: a 45°-diagonal gradient whose outer stop sits half
-	// the extent past the inner one, so each corner meets the adjacent
-	// edge bands at matching alpha along both seams. The rounding
-	// shifts the inner stop radius/2 inside the square corner, which is
-	// what keeps the seams continuous once the bands are shortened by
-	// radius.
+	// The corner gradient's outer stop sits half the extent past its inner
+	// one, so each corner meets the adjacent edge bands at matching alpha
+	// along both seams. The rounding shifts the inner stop radius/2 inside
+	// the square corner, which keeps the seams continuous once the bands are
+	// shortened by radius.
 	cornerTile(gtx, image.Pt(bMin.X, bMin.Y), -1, -1, rho, r, inner, outer)
 	cornerTile(gtx, image.Pt(bMax.X, bMin.Y), +1, -1, rho, r, inner, outer)
 	cornerTile(gtx, image.Pt(bMin.X, bMax.Y), -1, +1, rho, r, inner, outer)
 	cornerTile(gtx, image.Pt(bMax.X, bMax.Y), +1, +1, rho, r, inner, outer)
 }
 
-// cornerTile fills one corner of the penumbra. corner is the shadow
-// rectangle's square corner point and sx, sy its outward direction
-// (±1 each). With rho == 0 the tile is the r×r square outside the
-// corner. With rho > 0 it grows inward to the (rho+r)-sided square
-// anchored at the corner circle's centre, minus the quarter disc the
-// rounded interior already painted — covering the notch between the
-// arc and the square corner so the shadow has no transparent bite at
-// each rounded corner.
+// corner is the shadow rectangle's square corner point and sx, sy its
+// outward direction (±1 each). With rho > 0 the tile grows inward to the
+// (rho+r)-sided square anchored at the corner circle's centre, minus the
+// quarter disc the rounded interior already painted, so the shadow has no
+// transparent bite at a rounded corner.
 //
-// The diagonal gradient's inner stop sits rho/2 inside the square
-// corner and the outer stop half the extent outside it. Solving the
-// seam constraint against both adjacent (shortened) edge bands gives
-// exactly that inner-stop shift, so the ramp is continuous across all
-// four seams; the only deviation from an ideal rounded penumbra is a
+// Solving the seam constraint against both adjacent shortened edge bands
+// gives the inner-stop shift of rho/2, so the ramp is continuous across
+// all four seams. The only deviation from an ideal rounded penumbra is a
 // slight lightening at the middle of each arc.
 func cornerTile(gtx layout.Context, corner image.Point, sx, sy, rho, r int, inner, outer color.NRGBA) {
 	h := float32(r) / 2

@@ -11,8 +11,6 @@ import (
 	"gioui.org/op/paint"
 )
 
-// requireHeadless skips the test when headless GPU rendering is not
-// available on this platform.
 func requireHeadless(t testing.TB) {
 	t.Helper()
 	if !Available() {
@@ -20,8 +18,6 @@ func requireHeadless(t testing.TB) {
 	}
 }
 
-// splitLayer returns a layer that fills the left half of fullSize with
-// left and the right half with right, recorded at full logical size.
 func splitLayer(fullSize image.Point, left, right color.NRGBA) func(ops *op.Ops) {
 	return func(ops *op.Ops) {
 		mid := fullSize.X / 2
@@ -36,15 +32,11 @@ func splitLayer(fullSize image.Point, left, right color.NRGBA) func(ops *op.Ops)
 	}
 }
 
-// rgbaAt returns the R and A bytes of the pixel at (x, y) in im.
 func rgbaAt(im *image.RGBA, x, y int) (r, a uint8) {
 	off := im.PixOffset(x, y)
 	return im.Pix[off], im.Pix[off+3]
 }
 
-// TestBackdropPipeline runs the full pipeline on a two-colour split
-// layer and asserts the readback really was rendered, reduced and
-// blurred: solid colours far from the seam, a gradient across it.
 func TestBackdropPipeline(t *testing.T) {
 	requireHeadless(t)
 	var b Backdrop
@@ -81,7 +73,6 @@ func TestBackdropPipeline(t *testing.T) {
 	if rM <= rR+30 || rM >= rL-30 {
 		t.Fatalf("seam R = %d not a blend of left %d and right %d", rM, rL, rR)
 	}
-	// The blur turns the hard seam into a monotone ramp.
 	prev, _ := rgbaAt(b.frame, 10, y)
 	for x := 11; x <= 22; x++ {
 		cur, _ := rgbaAt(b.frame, x, y)
@@ -92,8 +83,6 @@ func TestBackdropPipeline(t *testing.T) {
 	}
 }
 
-// TestBackdropWindowReuse pins the reuse contract: same reduced size
-// reuses the headless window, a size or divisor change reallocates.
 func TestBackdropWindowReuse(t *testing.T) {
 	requireHeadless(t)
 	var b Backdrop
@@ -127,8 +116,6 @@ func TestBackdropWindowReuse(t *testing.T) {
 	}
 }
 
-// TestBackdropDivisor pins that sigma chooses the render resolution
-// via DefaultDivisor and that WithDivisor overrides it.
 func TestBackdropDivisor(t *testing.T) {
 	requireHeadless(t)
 	var b Backdrop
@@ -154,10 +141,9 @@ func TestBackdropDivisor(t *testing.T) {
 	}
 }
 
-// TestBackdropInvalid exercises the fallback contract without forcing
-// platform unavailability: a nil Backdrop, a zero Backdrop before any
-// Update, and a Backdrop after a failed Update all report ok == false
-// and never panic.
+// The test cannot force platform unavailability: a nil Backdrop, a zero
+// Backdrop before any Update and a Backdrop after a failed Update stand
+// in for it.
 func TestBackdropInvalid(t *testing.T) {
 	var nilB *Backdrop
 	if _, ok := nilB.Op(); ok {
@@ -166,7 +152,7 @@ func TestBackdropInvalid(t *testing.T) {
 	if err := nilB.Update(func(*op.Ops) {}, image.Pt(10, 10), 4); err == nil {
 		t.Fatalf("Update on a nil Backdrop returned no error")
 	}
-	nilB.Release() // must not panic
+	nilB.Release()
 
 	var b Backdrop
 	if _, ok := b.Op(); ok {
@@ -202,9 +188,6 @@ func TestBackdropInvalid(t *testing.T) {
 	}
 }
 
-// TestFallbackOp renders the fallback op headlessly and asserts it
-// paints the flat tint edge to edge at an arbitrary size — the
-// documented stand-in when Op reports ok == false.
 func TestFallbackOp(t *testing.T) {
 	requireHeadless(t)
 	tint := color.NRGBA{R: 32, G: 32, B: 48, A: 255}
@@ -234,11 +217,6 @@ func TestFallbackOp(t *testing.T) {
 	}
 }
 
-// Benchmarks of the assembled pipeline — record ops, headless render,
-// readback, blur — for a 1440×900 backdrop at each divisor. The look
-// is constant at sigma 8 (full-resolution pixels); the divisor sets the
-// render resolution, so the blur runs at sigma 8/d. ÷4 is what
-// DefaultDivisor(8) picks on its own.
 func benchmarkBackdrop(b *testing.B, div int) {
 	requireHeadless(b)
 	var bd Backdrop

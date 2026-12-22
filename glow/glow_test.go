@@ -13,8 +13,6 @@ import (
 	glow "github.com/vibrantgio/effects/glow"
 )
 
-// ---- test fixture geometry ----
-
 const (
 	frameW, frameH                         = 160, 100
 	boundsX0, boundsY0, boundsX1, boundsY1 = 50, 30, 110, 70
@@ -29,11 +27,10 @@ var (
 	spreadBounds = image.Rect(boundsX0, boundsY0, boundsX1, boundsY1)
 )
 
-// scene composes a dark backdrop, an optional spread around bounds, and a
-// black foreground rect on top. The dark backdrop gives the additive
-// luminance of the spread unambiguous contrast for golden diffing; the
-// black foreground rect anchors the inner edge so a missing or
-// double-painted spread is visually obvious in the diff.
+// The dark backdrop gives the additive luminance of the spread
+// unambiguous contrast for golden diffing; the black foreground rect
+// anchors the inner edge so a missing or double-painted spread is
+// visually obvious in the diff.
 func scene(bounds image.Rectangle, opts glow.Options) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -48,11 +45,8 @@ func bgOnly(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-// ---- tests ----
-
-// TestSpreadGoldens pins golden images at four intensities.
-// intensity-zero is the no-spread baseline, proving the spread path is
-// opt-in; the remaining three cover the spectrum.
+// Intensity zero is the no-spread baseline, which shows that the spread
+// path is opt-in.
 func TestSpreadGoldens(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -71,11 +65,9 @@ func TestSpreadGoldens(t *testing.T) {
 	}
 }
 
-// TestSpreadIntensitySteppingDiffers asserts that successive intensity
-// stops produce visibly different renders. Catches regressions where
-// the intensity multiplier silently saturates or rounds to a single
-// alpha bucket — which would let four "different" goldens drift to
-// the same byte sequence over time.
+// This test catches an intensity multiplier that saturates or rounds to
+// a single alpha bucket, which would let four "different" goldens drift
+// to the same byte sequence over time.
 func TestSpreadIntensitySteppingDiffers(t *testing.T) {
 	cap := func(intensity float64) *image.RGBA {
 		return golden.Capture(t, frameSize, scene(spreadBounds, glow.Options{
@@ -99,10 +91,8 @@ func TestSpreadIntensitySteppingDiffers(t *testing.T) {
 	}
 }
 
-// TestSpreadDoesNotPaintInsideBounds asserts the spread paints only outside
-// bounds: pixels strictly inside bounds must match the no-spread baseline
-// even at maximum intensity. Guards against a regression where an edge
-// tile's clip rect grows by one pixel and bleeds into the foreground.
+// This test guards against an edge tile's clip rect growing by one pixel
+// and bleeding into the foreground.
 func TestSpreadDoesNotPaintInsideBounds(t *testing.T) {
 	withSpread := golden.Capture(t, frameSize, func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -125,7 +115,6 @@ func TestSpreadDoesNotPaintInsideBounds(t *testing.T) {
 	}
 }
 
-// TestSpreadNoOpAtZeroRadius asserts Spread with Radius=0 is a no-op.
 func TestSpreadNoOpAtZeroRadius(t *testing.T) {
 	bg := golden.Capture(t, frameSize, bgOnly)
 	zeroR := golden.Capture(t, frameSize, func(gtx layout.Context) layout.Dimensions {
@@ -140,7 +129,6 @@ func TestSpreadNoOpAtZeroRadius(t *testing.T) {
 	}
 }
 
-// TestSpreadNoOpAtZeroIntensity asserts Spread with Intensity=0 is a no-op.
 func TestSpreadNoOpAtZeroIntensity(t *testing.T) {
 	bg := golden.Capture(t, frameSize, bgOnly)
 	zeroI := golden.Capture(t, frameSize, func(gtx layout.Context) layout.Dimensions {
@@ -155,8 +143,6 @@ func TestSpreadNoOpAtZeroIntensity(t *testing.T) {
 	}
 }
 
-// TestSpreadIntensityClamps asserts Intensity > 1 is clamped, not
-// extrapolated: Intensity=2 must render byte-identical to Intensity=1.
 func TestSpreadIntensityClamps(t *testing.T) {
 	one := golden.Capture(t, frameSize, scene(spreadBounds, glow.Options{
 		Color: spreadColor, Radius: spreadRadius, Intensity: 1,

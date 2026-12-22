@@ -7,24 +7,6 @@ import (
 	"github.com/vibrantgio/effects/tween"
 )
 
-// TestStaggeredListRevealPhaseLocked demonstrates a staggered list
-// reveal across N rows, phase-locked.
-//
-// Fixture: N rows, each running an identical opacity tween from 0 to 1
-// over D frames; row i has stagger offset i*S, so it begins emerging
-// at conductor frame i*S+1. All rows read from a single Conductor.
-//
-// Three properties together demonstrate "phase-locked staggered list
-// reveal":
-//
-//  1. Stagger — row i remains at the From value (0) until conductor
-//     frame > i*S, i.e., the row only begins moving once its slot opens.
-//  2. Phase-lock — row j at conductor frame f equals row i at conductor
-//     frame f − (j−i)*S for every valid (f, i, j). Two participants
-//     share an identical motion trajectory time-shifted by the
-//     difference of their offsets.
-//  3. Settling — at conductor frame (N−1)*S + D + buffer, every row
-//     has reached the To value (1).
 func TestStaggeredListRevealPhaseLocked(t *testing.T) {
 	const (
 		N = 5  // rows
@@ -56,8 +38,6 @@ func TestStaggeredListRevealPhaseLocked(t *testing.T) {
 		snapshots[k] = snap()
 	}
 
-	// Property 1 — stagger: row i is still at From for every conductor
-	// frame f in [0, i*S]. It begins emerging at f = i*S + 1.
 	for i := range rows {
 		for f := 0; f <= i*S; f++ {
 			if got := snapshots[f][i]; got != 0 {
@@ -67,9 +47,6 @@ func TestStaggeredListRevealPhaseLocked(t *testing.T) {
 		}
 	}
 
-	// Property 2 — phase-lock: row j at frame f equals row i at frame
-	// f − (j−i)*S. Asserted across every (f, i, j) where both indices
-	// are in range.
 	for f := 0; f <= total; f++ {
 		for i := 0; i < N; i++ {
 			for j := i + 1; j < N; j++ {
@@ -87,16 +64,12 @@ func TestStaggeredListRevealPhaseLocked(t *testing.T) {
 		}
 	}
 
-	// Property 3 — settling: every row has reached To at the final
-	// frame. (N−1)*S + D is the latest row's settling frame; the +10
-	// buffer ensures we're past it.
 	for i := range rows {
 		if got := snapshots[total][i]; got != 1 {
 			t.Errorf("settling: row[%d] at final frame %d = %v, want 1 (To)", i, total, got)
 		}
 	}
 
-	// Sanity: at the start, no row has moved yet.
 	for i := range rows {
 		if got := snapshots[0][i]; got != 0 {
 			t.Errorf("initial: row[%d] at frame 0 = %v, want 0 (no Tick yet)", i, got)
@@ -104,8 +77,6 @@ func TestStaggeredListRevealPhaseLocked(t *testing.T) {
 	}
 }
 
-// TestNewIsAtFrameZero asserts the constructor returns a Conductor
-// at frame 0, before any Tick has been applied.
 func TestNewIsAtFrameZero(t *testing.T) {
 	c := conductor.New()
 	if got := c.Frame(); got != 0 {
@@ -113,8 +84,6 @@ func TestNewIsAtFrameZero(t *testing.T) {
 	}
 }
 
-// TestTickAdvancesFrame asserts each Tick increments Frame by exactly
-// one. The conductor is a pure counter with no rate-shaping.
 func TestTickAdvancesFrame(t *testing.T) {
 	c := conductor.New()
 	for want := 1; want <= 10; want++ {
@@ -125,9 +94,6 @@ func TestTickAdvancesFrame(t *testing.T) {
 	}
 }
 
-// TestLocalBeforeOffset asserts Local returns 0 while the conductor
-// frame is below the participant's offset — the participant has not
-// yet started.
 func TestLocalBeforeOffset(t *testing.T) {
 	c := conductor.New()
 	for range 4 {
@@ -142,8 +108,6 @@ func TestLocalBeforeOffset(t *testing.T) {
 	}
 }
 
-// TestLocalAtAndAfterOffset asserts Local returns frame − offset once
-// the conductor passes the offset, including the boundary frame.
 func TestLocalAtAndAfterOffset(t *testing.T) {
 	c := conductor.New()
 	for range 8 {
@@ -157,9 +121,6 @@ func TestLocalAtAndAfterOffset(t *testing.T) {
 	}
 }
 
-// TestLocalZeroOffsetTracksFrame asserts Local(0) is a thin wrapper
-// over Frame — a participant with no stagger reads its local frame
-// straight from the conductor.
 func TestLocalZeroOffsetTracksFrame(t *testing.T) {
 	c := conductor.New()
 	for k := range 30 {
